@@ -48,6 +48,7 @@ git checkout --force --detach "$TAG"
 # Drops files left by the previous build's patches; keeps ignored files such
 # as .env, node_modules and vendor/depot_tools.
 git clean -fd
+use_brave_toolchain
 
 # --- 2. Build configuration ---------------------------------------------------
 PLACEHOLDER=bravery-no-key
@@ -133,6 +134,7 @@ fi
 else
   [[ -d "$BRAVERY_BRAVE_CORE/vendor/depot_tools" ]] || die "--dev needs a previous full build"
   cd "$BRAVERY_BRAVE_CORE"
+  use_brave_toolchain
   export PATH="$BRAVERY_BRAVE_CORE/vendor/depot_tools:$PATH"
   # Re-merge and re-apply Bravery's plaster rules, including uncommitted edits
   # in bravery-rewrite/.
