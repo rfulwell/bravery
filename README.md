@@ -184,6 +184,13 @@ Also keep the Mac awake: **System Settings → Energy → Prevent automatic
 sleeping when the display is off**. Docker Desktop only runs while you're
 logged in.
 
+**This Mac's runner only takes jobs at night**, from about 10 PM to 7 AM
+Pacific. The window is set on the Mac, not in this repo. Run history shows it:
+builds queued during the day wait and start at 10:00 PM, and builds queued
+overnight start right away. A build queued in the daytime, whether by the
+watcher or by hand, shows as "queued" until then. That's normal, not a stuck
+runner. The only sign of a problem is a build still queued after 10 PM.
+
 **Memory:** 64 GB is enough, but the container gets less than that after macOS
 takes its share. Bravery builds without debug symbols, which keeps links far
 lighter. Still, for the first build set `BRAVERY_OFFICIAL_BUILD=0` and
