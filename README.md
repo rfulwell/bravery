@@ -11,6 +11,7 @@ and updates itself on your phone the way a store app would.
 | **Tap to scroll** | Tap a scroll zone (top/bottom edges, left/right sides, or corners) to scroll by part of a screen. Built into the browser, so taps on links, buttons, form fields and script-driven controls behave normally; only taps the page ignored scroll. The scroll is a real drag at the tap point, so inner scrollers work and the address bar hides as it would for a swipe. You can turn it off per site from the long-press menu. |
 | **Auto-hiding address bar** | Chromium pins the address bar whenever an accessibility app that can perform gestures is running (Tap2Scroll was one). That was why the URL bar never hid. Bravery turns that lock into a setting and lets the bar hide by default. |
 | **Banner hiding** | Long-press a banner (cookie notice, "open in app" bar, sticky header, overlay) and choose **Auto-hide banner** (it slides away as you scroll down and comes back when you scroll up, like the address bar) or **Remove banner**. Long-pressing text inside a banner offers **Hide banner** in the text selection menu. Choices are remembered per site, except in private tabs. |
+| **Bottom toolbar** | The left button closes the current tab. The centre button (Brave's search button) is **Move to Brave**: it opens the page in regular Brave and closes the tab here, so a tab moves between browsers in one tap. Undo brings the tab back. It uses Brave stable if installed, then beta, then nightly. |
 
 All settings are under **Settings → Bravery**.
 

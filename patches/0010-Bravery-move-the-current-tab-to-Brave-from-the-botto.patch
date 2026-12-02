@@ -1,0 +1,101 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Wed, 2 Dec 2026 17:13:33 +0000
+Subject: [PATCH] Bravery: move the current tab to Brave from the bottom
+ toolbar
+
+The bottom toolbar's centre button (Brave's search accelerator) becomes a
+"Move to Brave" button: it opens the current page in Brave (stable, then
+beta, then nightly, whichever is installed first) and closes the tab here,
+with the usual undo snackbar. Non-web pages, or no Brave installed, show a
+toast and leave the tab open.
+---
+ .../bottom/BottomToolbarCoordinator.java      | 53 +++++++++++++++++++
+ 1 file changed, 53 insertions(+)
+
+diff --git a/android/java/org/chromium/chrome/browser/toolbar/bottom/BottomToolbarCoordinator.java b/android/java/org/chromium/chrome/browser/toolbar/bottom/BottomToolbarCoordinator.java
+index 4d584e561..1f333fa17 100644
+--- a/android/java/org/chromium/chrome/browser/toolbar/bottom/BottomToolbarCoordinator.java
++++ b/android/java/org/chromium/chrome/browser/toolbar/bottom/BottomToolbarCoordinator.java
+@@ -7,7 +7,10 @@ package org.chromium.chrome.browser.toolbar.bottom;
+ 
+ import static org.chromium.build.NullUtil.assertNonNull;
+ 
++import android.content.ActivityNotFoundException;
+ import android.content.Context;
++import android.content.Intent;
++import android.net.Uri;
+ import android.view.View;
+ import android.view.View.OnClickListener;
+ import android.view.View.OnLongClickListener;
+@@ -53,6 +56,8 @@ import org.chromium.chrome.browser.toolbar.home_button.HomeButton;
+ import org.chromium.chrome.browser.ui.appmenu.AppMenuButtonHelper;
+ import org.chromium.chrome.browser.util.TabUtils;
+ import org.chromium.components.omnibox.OmniboxFocusReason;
++import org.chromium.ui.widget.Toast;
++import org.chromium.url.GURL;
+ 
+ /**
+  * The root coordinator for the bottom toolbar. It has two sub-components: the browsing mode bottom
+@@ -302,6 +307,15 @@ class BottomToolbarCoordinator implements View.OnLongClickListener {
+             mHomeButton.setOnClickListener(homeButtonListener);
+         }
+ 
++        // Bravery: the centre button (Brave's search accelerator) moves the current page to
++        // Brave: it opens the URL there, then closes the tab here.
++        SearchAccelerator moveToBraveButton =
++                ((BrowsingModeBottomToolbarCoordinator) mBrowsingModeCoordinator)
++                        .getSearchAccelerator();
++        moveToBraveButton.setImageResource(R.drawable.ic_open_in_browser);
++        moveToBraveButton.setContentDescription("Move to Brave");
++        moveToBraveButton.setOnClickListener(v -> moveCurrentTabToBrave(v, tabModelSelector));
++
+         mBookmarksButton = bottomToolbarBrowsing.findViewById(R.id.bottom_bookmark_button);
+         if (mBookmarksButton != null) {
+             mBookmarksButton.setOnLongClickListener(this);
+@@ -323,6 +337,45 @@ class BottomToolbarCoordinator implements View.OnLongClickListener {
+         }
+     }
+ 
++    /** Bravery: Brave's release channels, the first one installed gets the page. */
++    private static final String[] BRAVE_PACKAGES = {
++        "com.brave.browser", "com.brave.browser_beta", "com.brave.browser_nightly"
++    };
++
++    /**
++     * Bravery: opens the current tab's page in Brave, then closes the tab (with the usual undo
++     * snackbar). The tab stays open if no Brave is installed or the page has no web URL.
++     */
++    private static void moveCurrentTabToBrave(View view, TabModelSelector tabModelSelector) {
++        Context context = view.getContext();
++        Tab tab = tabModelSelector.getCurrentTab();
++        if (tab == null) return;
++        GURL url = tab.getUrl();
++        if (!url.getScheme().equals("http") && !url.getScheme().equals("https")) {
++            Toast.makeText(context, "Only web pages can be moved to Brave", Toast.LENGTH_SHORT)
++                    .show();
++            return;
++        }
++        for (String bravePackage : BRAVE_PACKAGES) {
++            Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(url.getSpec()));
++            intent.addCategory(Intent.CATEGORY_BROWSABLE);
++            intent.setPackage(bravePackage);
++            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
++            try {
++                context.startActivity(intent);
++            } catch (ActivityNotFoundException e) {
++                continue;
++            }
++            tabModelSelector
++                    .getCurrentModel()
++                    .getTabRemover()
++                    .closeTabs(TabClosureParams.closeTab(tab).build(), /* allowDialog= */ true);
++            RecordUserAction.record("MobileTabClosed");
++            return;
++        }
++        Toast.makeText(context, "Brave is not installed", Toast.LENGTH_SHORT).show();
++    }
++
+     /**
+      * @param isVisible Whether the bottom toolbar is visible.
+      */
