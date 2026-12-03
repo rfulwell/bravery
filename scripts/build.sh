@@ -197,6 +197,14 @@ for attempt in 1 2 3 4; do
     log "The build was killed (exit $rc), probably out of memory; retrying with $JOBS parallel jobs"
     continue
   fi
+  # The JVM sometimes crashes outright in R8 or javac (SIGSEGV in libjvm),
+  # likely from running x86-64 Java under emulation on Apple silicon. It is not
+  # a code error and goes away on a rerun of the step.
+  if (( attempt < 4 )) && [[ -f "$OUT_DIR/siso_output" ]] &&
+     grep -q "A fatal error has been detected by the Java Runtime Environment" "$OUT_DIR/siso_output"; then
+    log "The Java VM crashed during the build; retrying"
+    continue
+  fi
   mapfile -t STALE < <(stale_outputs)
   if (( attempt < 4 && ${#STALE[@]} )); then
     # Moved, not deleted (brave-core's rules: never delete build output).
