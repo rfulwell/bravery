@@ -168,10 +168,10 @@ BUILD_ARGS=(
 if [[ "$BRAVERY_OFFICIAL_BUILD" != 1 ]]; then
   BUILD_ARGS+=(--gn=is_official_build:false --gn=dcheck_always_on:false)
 fi
-if [[ -n "${BRAVERY_JOBS:-}" ]]; then
-  # Caps parallel compile jobs (siso's local limit) to fit a smaller Docker VM.
-  BUILD_ARGS+=(--ninja "j:$BRAVERY_JOBS")
-fi
+# Caps parallel compile jobs to fit the Docker VM's memory. Set siso's own
+# limit: brave-core drops `--ninja j:N` for local (non-RBE) builds.
+JOBS="${BRAVERY_JOBS:-$(nproc)}"
+export SISO_LIMITS="local=$JOBS"
 # Generated files a target no longer lists, left in $OUT_DIR by a build of an
 # older Brave version; Android resource steps refuse to run with them present.
 stale_outputs() {
@@ -180,8 +180,8 @@ stale_outputs() {
     | grep -E '^gen/[^[:space:]]+$' | grep -v '\.\.' | sort -u || true
 }
 
-log "Building (several hours on a first build)"
-JOBS="${BRAVERY_JOBS:-$(nproc)}"
+log "Building (several hours on a first build) with $JOBS parallel jobs;" \
+  "$(nproc) CPUs, $(free -g | awk '/^Mem:/ {print $2 " GB memory, " $7 " GB available"}')"
 for attempt in 1 2 3 4; do
   rc=0
   pnpm run build "${BUILD_ARGS[@]}" || rc=$?
@@ -190,10 +190,10 @@ for attempt in 1 2 3 4; do
   # almost always by the kernel's out-of-memory killer when too many compile
   # jobs run at once in the Docker VM. Finished steps are kept, so retry with
   # half the jobs instead of losing hours of work.
-  if (( attempt < 4 && JOBS > 4 )) &&
+  if (( attempt < 4 && JOBS > 2 )) &&
      { (( rc == 137 || rc == 247 )) || [[ ! -e "$OUT_DIR/siso_output" ]]; }; then
-    JOBS=$(( JOBS / 2 < 4 ? 4 : JOBS / 2 ))
-    BUILD_ARGS+=(--ninja "j:$JOBS")
+    JOBS=$(( JOBS / 2 < 2 ? 2 : JOBS / 2 ))
+    export SISO_LIMITS="local=$JOBS"
     log "The build was killed (exit $rc), probably out of memory; retrying with $JOBS parallel jobs"
     continue
   fi
