@@ -181,8 +181,22 @@ stale_outputs() {
 }
 
 log "Building (several hours on a first build)"
+JOBS="${BRAVERY_JOBS:-$(nproc)}"
 for attempt in 1 2 3 4; do
-  pnpm run build "${BUILD_ARGS[@]}" && break
+  rc=0
+  pnpm run build "${BUILD_ARGS[@]}" || rc=$?
+  (( rc == 0 )) && break
+  # siso killed outright (SIGKILL: exit 137/247, and no siso_output written),
+  # almost always by the kernel's out-of-memory killer when too many compile
+  # jobs run at once in the Docker VM. Finished steps are kept, so retry with
+  # half the jobs instead of losing hours of work.
+  if (( attempt < 4 && JOBS > 4 )) &&
+     { (( rc == 137 || rc == 247 )) || [[ ! -e "$OUT_DIR/siso_output" ]]; }; then
+    JOBS=$(( JOBS / 2 < 4 ? 4 : JOBS / 2 ))
+    BUILD_ARGS+=(--ninja "j:$JOBS")
+    log "The build was killed (exit $rc), probably out of memory; retrying with $JOBS parallel jobs"
+    continue
+  fi
   mapfile -t STALE < <(stale_outputs)
   if (( attempt < 4 && ${#STALE[@]} )); then
     # Moved, not deleted (brave-core's rules: never delete build output).
