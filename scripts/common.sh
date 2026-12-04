@@ -79,3 +79,24 @@ use_brave_toolchain() {
   fi
   log "Using Node.js $(node --version), pnpm $(pnpm --version)"
 }
+
+# The patch files to apply to a Brave version, in order. A file in
+# patches/v<X.Y>/ replaces the same-named patch in patches/ for Brave X.Y and
+# later, for patches that must differ between stable and beta (e.g. when Brave
+# moves a file). Once every built version is X.Y or later, move its files up
+# into patches/ and delete the directory.
+bravery_patches() {
+  local version="${1#v}" patch name dir best
+  for patch in "$BRAVERY_ROOT"/patches/*.patch; do
+    name="$(basename "$patch")"
+    best="$patch"
+    for dir in $(ls -d "$BRAVERY_ROOT"/patches/v*/ 2>/dev/null | sort -V); do
+      dir="${dir%/}"
+      [[ -f "$dir/$name" ]] || continue
+      # Use the override if its version is not newer than the Brave version.
+      [[ "$(printf '%s\n%s\n' "${dir##*/v}" "$version" | sort -V | head -n1)" == "${dir##*/v}" ]] \
+        && best="$dir/$name"
+    done
+    echo "$best"
+  done
+}

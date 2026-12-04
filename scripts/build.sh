@@ -112,8 +112,9 @@ fi
 
 # --- 4. Bravery's patches -------------------------------------------------------
 log "Applying Bravery patches"
+mapfile -t PATCHES < <(bravery_patches "$VERSION")
 if ! GIT_COMMITTER_NAME=Bravery GIT_COMMITTER_EMAIL=bravery@localhost \
-    git am -3 --quiet "$BRAVERY_ROOT"/patches/*.patch; then
+    git am -3 --quiet "${PATCHES[@]}"; then
   git am --abort || true
   echo "The Bravery patches do not apply cleanly to brave-core $TAG." >&2
   exit 3

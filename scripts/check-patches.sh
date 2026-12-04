@@ -22,7 +22,8 @@ cd "$WORK/brave-core"
 log "Applying patches"
 export GIT_COMMITTER_NAME=Bravery GIT_COMMITTER_EMAIL=bravery@localhost
 export GIT_AUTHOR_NAME=Bravery GIT_AUTHOR_EMAIL=bravery@localhost
-if ! git am "$BRAVERY_ROOT"/patches/*.patch; then
+mapfile -t PATCHES < <(bravery_patches "$TAG")
+if ! git am "${PATCHES[@]}"; then
   # Show exactly which hunks fail; git am's own message can name the wrong file.
   git am --show-current-patch=diff > "$WORK/failed.patch" 2>/dev/null || true
   git apply --check "$WORK/failed.patch" 2>&1 | head -n 20 >&2 || true
