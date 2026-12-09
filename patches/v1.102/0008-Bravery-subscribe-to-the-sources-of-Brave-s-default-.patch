@@ -12,7 +12,7 @@ list the user removes stays removed.
  .../core/browser/ad_block_service.cc          |  3 +-
  .../ad_block_subscription_service_manager.cc  | 97 +++++++++++++++++--
  .../ad_block_subscription_service_manager.h   |  5 +-
- 3 files changed, 92 insertions(+), 13 deletions(-)
+ 3 files changed, 95 insertions(+), 13 deletions(-)
 
 diff --git a/components/brave_shields/core/browser/ad_block_service.cc b/components/brave_shields/core/browser/ad_block_service.cc
 index edd683c97..b905d35a3 100644
@@ -32,7 +32,7 @@ diff --git a/components/brave_shields/core/browser/ad_block_subscription_service
 index ed8a57b66..6bb27aca3 100644
 --- a/components/brave_shields/core/browser/ad_block_subscription_service_manager.cc
 +++ b/components/brave_shields/core/browser/ad_block_subscription_service_manager.cc
-@@ -45,9 +45,77 @@ constexpr uint16_t kSubscriptionMaxExpiresHours = 14 * 24;
+@@ -45,9 +45,80 @@ constexpr uint16_t kSubscriptionMaxExpiresHours = 14 * 24;
  constexpr base::TimeDelta kListRetryInterval = base::Hours(1);
  constexpr base::TimeDelta kListCheckInitialDelay = base::Minutes(1);
  // Bravery: Brave's own lists come from its component updater, which needs a
@@ -106,6 +106,9 @@ index ed8a57b66..6bb27aca3 100644
 +    "brave-cookie-specific.txt",
 +    "https://raw.githubusercontent.com/brave/adblock-lists/master/brave-lists/"
 +    "brave-cookie-notice-blocker-exceptions.txt",
++    // Cookie notice supplemental resources
++    "https://raw.githubusercontent.com/brave/adblock-lists/refs/heads/master/"
++    "brave-lists/brave-elc-resources.txt",
 +    // Mobile app promo blocker
 +    "https://secure.fanboy.co.nz/fanboy-mobile-notifications.txt",
 +};
@@ -113,7 +116,7 @@ index ed8a57b66..6bb27aca3 100644
  
  bool SkipGURLField(std::string_view value, GURL* field) {
    return true;
-@@ -458,18 +526,29 @@ void AdBlockSubscriptionServiceManager::LoadSubscriptionServices() {
+@@ -458,18 +529,29 @@ void AdBlockSubscriptionServiceManager::LoadSubscriptionServices() {
    }
  }
  
