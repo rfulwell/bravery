@@ -40,7 +40,7 @@ Settings > Bravery holds all of it.
  .../settings/BraveMainPreferencesBase.java    |   2 +
  browser/android/bravery/BUILD.gn              |  28 ++
  browser/android/bravery/DEPS                  |   4 +
- .../android/bravery/bravery_banner_hider.js   | 299 +++++++++++++++++
+ .../android/bravery/bravery_banner_hider.js   | 351 +++++++++++++++++
  .../bravery/bravery_banner_hider_android.cc   |  61 ++++
  .../android/bravery/generate_script_header.py |  28 ++
  browser/sources.gni                           |   1 +
@@ -48,7 +48,7 @@ Settings > Bravery holds all of it.
  .../view/BraveContentView.java                |  36 ++
  ...rowserControlsVisibilityDelegate.java.yaml |  20 ++
  .../core/input/gesture_manager.cc.yaml        |  25 ++
- 26 files changed, 1679 insertions(+)
+ 26 files changed, 1731 insertions(+)
  create mode 100644 android/java/brave-res/values/bravery_strings.xml
  create mode 100644 android/java/brave-res/xml/bravery_preferences.xml
  create mode 100644 android/java/org/chromium/chrome/browser/bravery/BraveryBannerHider.java
@@ -1451,7 +1451,7 @@ new file mode 100644
 index 000000000..e7f31db77
 --- /dev/null
 +++ b/browser/android/bravery/bravery_banner_hider.js
-@@ -0,0 +1,299 @@
+@@ -0,0 +1,351 @@
 +// Copyright (c) 2026 The Bravery Authors. All rights reserved.
 +// This Source Code Form is subject to the terms of the Mozilla Public
 +// License, v. 2.0. If a copy of the MPL was not distributed with this file,
@@ -1470,6 +1470,9 @@ index 000000000..e7f31db77
 +  const ATTR = 'data-bravery-banner'
 +  const EDGE_ATTR = 'data-bravery-edge'
 +  const HIDDEN_ATTR = 'data-bravery-banners-hidden'
++  // How far a banner sits from its edge, measured as it hides, so a banner
++  // pinned partway down the screen still slides fully off it.
++  const SHIFT_VAR = '--bravery-banner-shift'
 +  const STYLE_ID = 'bravery-banner-style'
 +  // Scroll this far in one direction before banners move, like the toolbar.
 +  const SCROLL_THRESHOLD = 12
@@ -1493,10 +1496,10 @@ index 000000000..e7f31db77
 +[${ATTR}="remove"] { display: none !important; }
 +[${ATTR}="autohide"] { transition: transform 0.2s ease-out !important; }
 +html[${HIDDEN_ATTR}] [${ATTR}="autohide"][${EDGE_ATTR}="top"] {
-+  transform: translateY(calc(-100% - 16px)) !important;
++  transform: translateY(calc(-100% - var(${SHIFT_VAR}, 0px) - 16px)) !important;
 +}
 +html[${HIDDEN_ATTR}] [${ATTR}="autohide"][${EDGE_ATTR}="bottom"] {
-+  transform: translateY(calc(100% + 16px)) !important;
++  transform: translateY(calc(100% + var(${SHIFT_VAR}, 0px) + 16px)) !important;
 +}`
 +    ;(document.head || document.documentElement).appendChild(style)
 +  }
@@ -1540,7 +1543,23 @@ index 000000000..e7f31db77
 +      && !/\d{3,}/.test(token)
 +      && !/^(css|sc|jsx|emotion|styled|svelte)-/.test(token)
 +      && !/^[a-zA-Z0-9_-]*[A-Z][a-zA-Z0-9_-]*[0-9][a-zA-Z0-9_-]*$/.test(token)
++      // CSS modules: a short build hash, then the name (otSNYa_Accordion).
++      && !/^(?=[a-zA-Z0-9]*[A-Z])(?=[a-zA-Z0-9]*[a-z])[a-zA-Z0-9]{5,8}_/.test(token)
 +    )
++  }
++
++  // data-* attributes that describe state rather than identity.
++  const STATE_ATTR_RE =
++    /^data-(.*-)?(hidden|visible|open|opened|closed|active|selected|expanded|collapsed|state|index|pinned|disabled|highlighted|focus\w*|hover\w*|orientation|theme)$/
++
++  // Value-less or "true" data-* attributes that name what an element is,
++  // e.g. [data-chapter-bar]. They tend to outlive class names.
++  function stableAttributes(el) {
++    return el.getAttributeNames()
++      .filter((name) => name.startsWith('data-') && !name.startsWith('data-bravery')
++        && !STATE_ATTR_RE.test(name)
++        && ['', 'true'].includes(el.getAttribute(name)))
++      .slice(0, 2)
 +  }
 +
 +  function isUnique(selector) {
@@ -1566,6 +1585,7 @@ index 000000000..e7f31db77
 +      if (classes.length) {
 +        part += classes.map((c) => '.' + CSS.escape(c)).join('')
 +      }
++      part += stableAttributes(el).map((a) => `[${a}]`).join('')
 +      const parent = el.parentElement
 +      if (parent) {
 +        const sameTag = Array.from(parent.children)
@@ -1583,9 +1603,36 @@ index 000000000..e7f31db77
 +    return null
 +  }
 +
++  // Which screen edge a banner hides towards. A fixed or sticky banner says
++  // so in its CSS; its position on screen is misleading for a sticky one,
++  // which scrolls with the page until it sticks (a top-sticky bar is often
++  // still at the bottom of the screen when the page loads).
 +  function edgeFor(el) {
++    const style = getComputedStyle(el)
++    if (isPinned(el)) {
++      const top = style.top !== 'auto'
++      const bottom = style.bottom !== 'auto'
++      if (top && !bottom) {
++        return 'top'
++      }
++      if (bottom && !top) {
++        return 'bottom'
++      }
++    }
 +    const rect = el.getBoundingClientRect()
 +    return rect.top + rect.height / 2 < window.innerHeight / 2 ? 'top' : 'bottom'
++  }
++
++  // Records each auto-hidden banner's distance from its edge, while it is
++  // still in place, for the hide transform.
++  function measureShifts() {
++    for (const el of document.querySelectorAll(`[${ATTR}="autohide"]`)) {
++      const rect = el.getBoundingClientRect()
++      const gap = el.getAttribute(EDGE_ATTR) === 'bottom'
++        ? window.innerHeight - rect.bottom
++        : rect.top
++      el.style.setProperty(SHIFT_VAR, `${Math.max(0, Math.round(gap))}px`)
++    }
 +  }
 +
 +  function unlockScrollIfBlocked(el) {
@@ -1632,7 +1679,11 @@ index 000000000..e7f31db77
 +    }
 +    state.lastScroll.set(key, position)
 +    const hide = position > 0 && delta > 0
-+    document.documentElement.toggleAttribute(HIDDEN_ATTR, hide)
++    const root = document.documentElement
++    if (hide && !root.hasAttribute(HIDDEN_ATTR)) {
++      measureShifts()
++    }
++    root.toggleAttribute(HIDDEN_ATTR, hide)
 +  }
 +
 +  function listenForScroll() {
@@ -1745,6 +1796,7 @@ index 000000000..e7f31db77
 +      for (const el of document.querySelectorAll(`[${ATTR}]`)) {
 +        el.removeAttribute(ATTR)
 +        el.removeAttribute(EDGE_ATTR)
++        el.style.removeProperty(SHIFT_VAR)
 +      }
 +      document.documentElement.removeAttribute(HIDDEN_ATTR)
 +      return ''
