@@ -48,7 +48,7 @@ Settings > Bravery holds all of it.
  .../view/BraveContentView.java                |  36 ++
  ...rowserControlsVisibilityDelegate.java.yaml |  20 ++
  .../core/input/gesture_manager.cc.yaml        |  25 ++
- 26 files changed, 1677 insertions(+)
+ 26 files changed, 1679 insertions(+)
  create mode 100644 android/java/brave-res/values/bravery_strings.xml
  create mode 100644 android/java/brave-res/xml/bravery_preferences.xml
  create mode 100644 android/java/org/chromium/chrome/browser/bravery/BraveryBannerHider.java
@@ -1937,7 +1937,7 @@ new file mode 100644
 index 000000000..30f9ee50d
 --- /dev/null
 +++ b/bravery-rewrite/chrome/android/java/src/org/chromium/chrome/browser/tab/TabStateBrowserControlsVisibilityDelegate.java.yaml
-@@ -0,0 +1,20 @@
+@@ -0,0 +1,22 @@
 +# Copyright (c) 2026 The Bravery Authors. All rights reserved.
 +# This Source Code Form is subject to the terms of the Mozilla Public
 +# License, v. 2.0. If a copy of the MPL was not distributed with this file,
@@ -1951,13 +1951,15 @@ index 000000000..30f9ee50d
 +      that can perform gestures is enabled (LockReason.A11Y_ENABLED). Gesture
 +      helpers, button remappers and similar apps then leave the URL bar stuck
 +      on screen. Bravery makes this lock a setting, on by default.
++
++      Matches only the isAccessibilityEnabled() call, so it also applies after
++      Brave 1.103's own rule appends its lock setting to the same condition.
 +    regex:
-+      pattern: |-
-+        if (ChromeAccessibilityUtil.get().isAccessibilityEnabled()) {
++      pattern: 'isAccessibilityEnabled()'
 +      replace: |-
-+        if (ChromeAccessibilityUtil.get().isAccessibilityEnabled()
++        isAccessibilityEnabled()
 +                        && !org.chromium.chrome.browser.bravery.BraveryPrefs
-+                                .shouldHideToolbarWithAccessibility()) {
++                                .shouldHideToolbarWithAccessibility()
 diff --git a/bravery-rewrite/third_party/blink/renderer/core/input/gesture_manager.cc.yaml b/bravery-rewrite/third_party/blink/renderer/core/input/gesture_manager.cc.yaml
 new file mode 100644
 index 000000000..f2c8c314d
