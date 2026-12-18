@@ -34,5 +34,5 @@ index 000000000..2edd5b07d
 +      `gn gen` fails with unresolved dependencies.
 +    count: 2
 +    regex:
-+      pattern: 'android_channel == "stable")'
-+      replace: 'android_channel == "stable") && enable_android_secondary_abi'
++      pattern: 'android_channel == "stable"'
++      replace: 'android_channel == "stable" && enable_android_secondary_abi'
