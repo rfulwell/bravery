@@ -1,0 +1,68 @@
+# A queued "Build Bravery" run builds the commit it was queued with, not the
+# latest main: actions/checkout checks out the run's own commit, and build.yml
+# sets BRAVERY_UPDATED so auto-update.sh doesn't pull. Builds wait for the
+# night-only runner, so a fix pushed during the day would otherwise miss that
+# night's build. When a push changes what the build uses, cancel builds that
+# haven't started and have the watcher queue a fresh one at the new commit.
+# Builds already running are left alone.
+name: Requeue waiting builds
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'scripts/**'
+      - 'patches/**'
+      - 'config/**'
+      - 'BRAVERY_REVISION'
+      - '.github/workflows/build.yml'
+
+permissions:
+  actions: write
+  contents: read
+
+concurrency:
+  group: requeue-build
+  cancel-in-progress: false
+
+jobs:
+  requeue:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+    steps:
+      - name: Cancel builds that haven't started
+        id: cancel
+        run: |
+          waiting="$(gh run list --repo "$REPO" --workflow build.yml --limit 50 \
+            --json databaseId,status,headSha \
+            --jq '.[] | select(.status == "queued" or .status == "waiting"
+                            or .status == "pending" or .status == "requested")
+                     | select(.headSha != env.GITHUB_SHA) | .databaseId')"
+          if [ -z "$waiting" ]; then
+            echo "No waiting builds."
+            echo "cancelled=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          for id in $waiting; do
+            echo "Cancelling build $id (queued before $GITHUB_SHA)"
+            gh run cancel "$id" --repo "$REPO"
+          done
+          # The watcher skips queueing while any build is unfinished, so wait
+          # for the cancellations to land.
+          for _ in $(seq 1 30); do
+            left=0
+            for id in $waiting; do
+              [ "$(gh run view "$id" --repo "$REPO" --json status --jq .status)" = completed ] || left=1
+            done
+            [ "$left" = 0 ] && break
+            sleep 10
+          done
+          echo "cancelled=true" >> "$GITHUB_OUTPUT"
+
+      - name: Queue a fresh build at this commit
+        if: steps.cancel.outputs.cancelled == 'true'
+        # The watcher re-checks that the patches apply, then queues
+        # "Build Bravery" for the latest stable Brave.
+        run: gh workflow run watch-brave.yml --repo "$REPO" --ref main

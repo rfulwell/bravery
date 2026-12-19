@@ -4,6 +4,10 @@
 # tab. If the machine is off, the job waits in the queue for up to 24 hours;
 # the watcher queues it again after that. The machine needs
 # ~/.bravery/bravery.conf and the signing key.
+#
+# A run builds the commit it was queued with (BRAVERY_UPDATED skips the pull in
+# auto-update.sh). requeue-build.yml cancels and re-queues runs that haven't
+# started when a fix lands on main.
 name: Build Bravery
 
 on:
